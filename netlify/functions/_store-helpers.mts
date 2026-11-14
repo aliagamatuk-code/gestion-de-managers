@@ -13,7 +13,7 @@ import { getStore } from "@netlify/blobs";
 import SEED from "./seed-data.mts";
 
 export function store() {
-return getStore("gestion-managers", { consistency: "strong" });
+return getStore({ name: "gestion-managers", consistency: "strong" });
 }
 
 const MIGRATION_KEY = "migrated-to-v2";
