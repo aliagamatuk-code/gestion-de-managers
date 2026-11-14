@@ -119,7 +119,7 @@ function pagoIncompleto(client: any) {
 const MAX_BACKUPS = 30;
 
 function store() {
-  return getStore("gestion-managers");
+  return getStore({ name: "gestion-managers", consistency: "strong" });
 }
 
 function json(body: any, status = 200) {
