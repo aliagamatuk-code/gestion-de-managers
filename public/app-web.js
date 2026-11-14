@@ -449,6 +449,181 @@ const lock = await loadLock();
 }
 
 /* ===================== RENDER ROOT ===================== */
+/* ===== CALENDARIO DEL MES (vista tipo Google Calendar) ===== */
+let monthOpen = false;
+let monthRef = null;
+let monthManagerFilter = "";
+const MESES_ES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const DIAS_MES_ES = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+
+function estadoNombreCompleto(e){
+  if(!e) return "";
+  const t = e.toString().trim();
+  if(t.length === 2){
+    const i = ABREV_USA.indexOf(t.toUpperCase());
+    if(i >= 0 && ESTADOS_USA[i]) return ESTADOS_USA[i];
+  }
+  const low = t.toLowerCase();
+  const orden = ESTADOS_USA.slice().sort((a, b) => b.length - a.length);
+  const hit = orden.find(s => low === s.toLowerCase() || low.endsWith(" " + s.toLowerCase()));
+  if(hit) return hit;
+  const mm = t.match(/\s([A-Za-z]{2})$/);
+  if(mm){ const i2 = ABREV_USA.indexOf(mm[1].toUpperCase()); if(i2 >= 0 && ESTADOS_USA[i2]) return ESTADOS_USA[i2]; }
+  return t;
+}
+function estadoDeCliente(c){
+  try{
+    const ct = ciudadDeDireccion(c && c.direccion);
+    return estadoNombreCompleto(estadoDeCiudadTxt(ct));
+  }catch(e){ return ""; }
+}
+function colorDeCliente(c){ return colorDeEstado(estadoDeCliente(c)); }
+function horaCortaMes(dt){
+  let h = dt.getHours(); const m = dt.getMinutes();
+  const ap = h >= 12 ? "p" : "a";
+  h = h % 12; if(h === 0) h = 12;
+  return h + (m ? ":" + String(m).padStart(2, "0") : "") + ap;
+}
+function asegurarEstilosMes(){
+  if(document.getElementById("mesStyles")) return;
+  const st = document.createElement("style");
+  st.id = "mesStyles";
+  const B = "1px solid rgba(128,128,128,.35)";
+  st.textContent = [
+    ".mesGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:" + B + ";border-left:" + B + ";}",
+    ".mesDow{padding:6px 2px;text-align:center;font-size:12px;font-weight:600;border-right:" + B + ";border-bottom:" + B + ";}",
+    ".mesCell{min-height:84px;padding:3px;border-right:" + B + ";border-bottom:" + B + ";overflow:hidden;cursor:pointer;min-width:0;}",
+    ".mesVacia{background:rgba(128,128,128,.07);cursor:default;}",
+    ".mesNum{font-size:12px;text-align:center;margin-bottom:2px;}",
+    ".mesHoy .mesNum{background:#1a73e8;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;margin:0 auto 2px;}",
+    ".mesChip{color:#fff;font-size:11px;border-radius:4px;padding:1px 4px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}",
+    ".mesMas{font-size:11px;opacity:.85;padding:0 4px;font-weight:600;}",
+    ".mesLeyenda{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px;font-size:12px;}",
+    ".mesLeyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;}",
+    ".mesDiaRow{padding:8px 10px;margin:6px 0;border-radius:6px;background:rgba(128,128,128,.12);cursor:pointer;}",
+    ".mesDiaSub{display:block;font-size:12px;opacity:.75;}",
+    ".mesTitulo{margin:6px 0 8px;font-size:18px;}",
+    ".mesSelect{margin:0 0 8px;padding:6px;}",
+    "@media (max-width:600px){.mesCell{min-height:70px;padding:2px;}.mesChip{font-size:10px;padding:1px 2px;}}"
+  ].join("\n");
+  document.head.appendChild(st);
+}
+function abrirDiaMes(Y, M, dia, items){
+  const body = document.createElement("div");
+  const h = document.createElement("h3");
+  h.textContent = dia + " de " + MESES_ES[M - 1] + " " + Y + " — " + items.length + (items.length === 1 ? " cita" : " citas");
+  body.appendChild(h);
+  const list = document.createElement("div");
+  let close = () => {};
+  items.forEach(it => {
+    const row = document.createElement("div");
+    row.className = "mesDiaRow";
+    row.style.borderLeft = "6px solid " + colorDeCliente(it.c);
+    const est = estadoDeCliente(it.c);
+    row.innerHTML = "<b>" + esc(horaCortaMes(it.dt)) + "</b> " + esc(it.c.nombre || "") + "<span class=\"mesDiaSub\">" + esc(est || "Estado no detectado") + (CURRENT_USER.type === "admin" ? " · " + esc(it.c.manager || "") : "") + "</span>";
+    row.onclick = () => { close(); openClientDetailModal(it.c); };
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+  const cb = document.createElement("button");
+  cb.className = "btncancel";
+  cb.textContent = "Cerrar";
+  cb.style.marginTop = "10px";
+  body.appendChild(cb);
+  close = showModal(body);
+  cb.onclick = () => close();
+}
+function renderMesGeneral(){
+  asegurarEstilosMes();
+  const hoy = todayStr();
+  if(!monthRef) monthRef = hoy.slice(0, 7);
+  const partes = monthRef.split("-");
+  const Y = Number(partes[0]), M = Number(partes[1]);
+  const wrap = document.createElement("div");
+  wrap.className = "calendarWrap mesWrap";
+  const bar = document.createElement("div");
+  bar.className = "toolbar calToolbar";
+  const mk = (txt, fn) => { const b = document.createElement("button"); b.className = "toolbtn"; b.textContent = txt; b.onclick = fn; bar.appendChild(b); };
+  const irMes = (delta) => { const d = new Date(Y, M - 1 + delta, 1); monthRef = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); render(); };
+  mk("⬅ Volver", () => { monthOpen = false; render(); });
+  mk("Hoy", () => { monthRef = todayStr().slice(0, 7); render(); });
+  mk("◀ Mes anterior", () => irMes(-1));
+  mk("Mes siguiente ▶", () => irMes(1));
+  wrap.appendChild(bar);
+  const titulo = document.createElement("h3");
+  titulo.className = "mesTitulo";
+  titulo.textContent = MESES_ES[M - 1].charAt(0).toUpperCase() + MESES_ES[M - 1].slice(1) + " " + Y;
+  wrap.appendChild(titulo);
+  if(CURRENT_USER.type === "admin" && STATE.managers && STATE.managers.length){
+    const sel = document.createElement("select");
+    sel.className = "mesSelect";
+    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Todos los managers"; sel.appendChild(o0);
+    STATE.managers.forEach(m => { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name; sel.appendChild(o); });
+    sel.value = monthManagerFilter;
+    sel.onchange = () => { monthManagerFilter = sel.value; render(); };
+    wrap.appendChild(sel);
+  }
+  const porDia = {};
+  const usados = {};
+  let total = 0;
+  (STATE.clients || []).forEach(c => {
+    if(monthManagerFilter && c.manager !== monthManagerFilter) return;
+    const dt = parseFechaCita(c.fechaCita);
+    if(!dt || dt.getFullYear() !== Y || dt.getMonth() !== M - 1) return;
+    const d = dt.getDate();
+    (porDia[d] = porDia[d] || []).push({ c, dt });
+    usados[estadoDeCliente(c)] = colorDeCliente(c);
+    total++;
+  });
+  Object.keys(porDia).forEach(k => porDia[k].sort((a, b) => a.dt - b.dt));
+  const grid = document.createElement("div");
+  grid.className = "mesGrid";
+  DIAS_MES_ES.forEach(n => { const d = document.createElement("div"); d.className = "mesDow"; d.textContent = n; grid.appendChild(d); });
+  const primero = new Date(Y, M - 1, 1).getDay();
+  const nDias = new Date(Y, M, 0).getDate();
+  const celdas = Math.ceil((primero + nDias) / 7) * 7;
+  const maxChips = window.innerWidth < 600 ? 2 : 3;
+  for(let i = 0; i < celdas; i++){
+    const dia = i - primero + 1;
+    const cell = document.createElement("div");
+    if(dia < 1 || dia > nDias){ cell.className = "mesCell mesVacia"; grid.appendChild(cell); continue; }
+    const ds = Y + "-" + String(M).padStart(2, "0") + "-" + String(dia).padStart(2, "0");
+    cell.className = "mesCell" + (ds === hoy ? " mesHoy" : "");
+    const num = document.createElement("div");
+    num.className = "mesNum";
+    num.textContent = String(dia);
+    cell.appendChild(num);
+    const items = porDia[dia] || [];
+    items.slice(0, maxChips).forEach(it => {
+      const chip = document.createElement("div");
+      chip.className = "mesChip";
+      chip.style.background = colorDeCliente(it.c);
+      chip.textContent = horaCortaMes(it.dt) + " " + (it.c.nombre || "");
+      chip.title = (it.c.nombre || "") + " · " + (estadoDeCliente(it.c) || "Estado no detectado");
+      chip.onclick = (ev) => { ev.stopPropagation(); openClientDetailModal(it.c); };
+      cell.appendChild(chip);
+    });
+    if(items.length > maxChips){
+      const mas = document.createElement("div");
+      mas.className = "mesMas";
+      mas.textContent = "+" + (items.length - maxChips) + " más";
+      cell.appendChild(mas);
+    }
+    if(items.length) cell.onclick = () => abrirDiaMes(Y, M, dia, items);
+    grid.appendChild(cell);
+  }
+  wrap.appendChild(grid);
+  const ley = document.createElement("div");
+  ley.className = "mesLeyenda";
+  const nombres = Object.keys(usados).sort();
+  nombres.forEach(n => { const s = document.createElement("span"); s.innerHTML = "<i style=\"background:" + usados[n] + "\"></i>" + esc(n || "Estado no detectado"); ley.appendChild(s); });
+  const cnt = document.createElement("span");
+  cnt.textContent = total + (total === 1 ? " cita este mes" : " citas este mes");
+  ley.appendChild(cnt);
+  wrap.appendChild(ley);
+  return wrap;
+}
+
 function render(){
   const root = document.getElementById("root");
   if(!CURRENT_USER){ root.innerHTML = ""; root.appendChild(renderLock()); return; }
@@ -456,6 +631,7 @@ function render(){
   root.appendChild(renderHeader());
   const app = document.createElement("div");
   app.className = "app";
+  if(monthOpen){ app.appendChild(renderMesGeneral()); root.appendChild(app); return; }
   if(CURRENT_USER.type === "admin"){
     if(calendarOpen){
       app.appendChild(renderCalendarioGeneral());
@@ -535,6 +711,35 @@ function renderHeader(){
   btn.className = "iconbtn";
   btn.textContent = "⋮ Menú";
   btn.onclick = openMenuModal;
+  const mesBtn = document.createElement("button");
+  mesBtn.className = "iconbtn";
+  mesBtn.textContent = "📆 Mes";
+  mesBtn.onclick = () => { monthOpen = true; render(); };
+  h.appendChild(mesBtn);
+  const refBtn = document.createElement("button");
+  refBtn.className = "iconbtn";
+  refBtn.textContent = "🔄 Actualizar";
+  refBtn.onclick = async () => {
+    refBtn.textContent = "🔄 Actualizando…";
+    refBtn.disabled = true;
+    try{
+      if(CURRENT_USER.type === "admin"){
+        const fresh = await loadShared();
+        if(fresh && !fresh.error){
+          STATE = fresh;
+          if(!STATE.managers) STATE.managers = [];
+          if(!STATE.clients) STATE.clients = [];
+        }
+      } else {
+        const fresh = await loadShared(CURRENT_USER.tk);
+        if(fresh && !fresh.error && fresh.role === CURRENT_USER.type){
+          STATE.clients = fresh.clients || [];
+        }
+      }
+    }catch(e){}
+    render();
+  };
+  h.appendChild(refBtn);
   h.appendChild(btn);
   h.appendChild(renderClientSearch());
   return h;
@@ -1230,14 +1435,16 @@ function ciudadDeDireccion(direccion){
 }
 
 const ESTADO_PALETA = [
-  "#2E6FC4","#D98B1F","#1E8A5A","#7B4FC9","#C4472B","#0E8FA3",
-  "#B5398A","#8D6346","#4A5FD0","#6B8E23","#D14B6A","#3D8B8B"
+  "#D98B1F","#0E8FA3","#B5398A","#8D6346","#6B8E23","#E0A800",
+  "#00897B","#5D6D7E","#A0522D","#C2185B","#455A64","#F06292"
 ];
-// Colores fijos para los estados donde Omar mas trabaja: siempre el mismo color.
+// Colores fijos (pedido de Omar): Ohio=rojo, Wisconsin (Milwaukee)=azul,
+// Illinois=morado, Michigan=verde. Los demas estados tienen su propio color
+// y ninguno repite estos cuatro.
 const ESTADO_COLOR_FIJO = {
-  "Wisconsin":"#2E6FC4","Michigan":"#D98B1F","Ohio":"#1E8A5A","Pennsylvania":"#7B4FC9",
-  "North Carolina":"#C4472B","New Jersey":"#0E8FA3","Georgia":"#B5398A","Colorado":"#8D6346",
-  "Connecticut":"#4A5FD0","Delaware":"#6B8E23","New York":"#D14B6A","Florida":"#3D8B8B"
+  "Ohio":"#D32F2F","Wisconsin":"#1E6FD9","Illinois":"#7B2FBE","Michigan":"#1E9E4A",
+  "Pennsylvania":"#D98B1F","North Carolina":"#0E8FA3","New Jersey":"#B5398A","Georgia":"#8D6346",
+  "Colorado":"#6B8E23","Connecticut":"#E0A800","Delaware":"#5D6D7E","New York":"#00897B","Florida":"#F06292"
 };
 // Un color por ESTADO (todas las citas del mismo estado, el mismo color).
 function colorDeEstado(estado){
@@ -1650,6 +1857,7 @@ function renderCalendarStrip(title, managerNames){
         block.style.left = (colIndex * 100 / colCount) + "%";
         block.style.width = (100 / colCount) + "%";
         block.style.background = managerColor(name);
+        block.style.borderLeft = "5px solid " + colorDeCliente(it.c);
         block.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${esc(it.c.nombre)}<span class="calCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
         block.onclick = () => openClientDetailModal(it.c);
         cell.appendChild(block);
@@ -1806,6 +2014,7 @@ function renderHorarioLista(managerName, title, onBack, extraButtons){
       entries.forEach(it => {
         const entry = document.createElement("div");
         entry.className = "miHorarioEntry" + (it.c.choqueHorario ? " choque" : "") + (it.c.id === highlightClientId ? " resaltado" : "");
+        { const _col = colorDeCliente(it.c); entry.style.borderLeft = "6px solid " + _col; entry.style.background = _col + "22"; }
         entry.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${esc(it.c.nombre)}<span class="miHorarioCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
         entry.onclick = () => openClientDetailModal(it.c);
         entryWrap.appendChild(entry);
