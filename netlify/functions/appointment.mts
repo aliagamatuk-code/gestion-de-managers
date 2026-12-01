@@ -254,6 +254,20 @@ const matched = existingManagers.find(
 if (matched) manager = matched.name;
 }
 
+// DESVIO TEMPORAL (1-dic-2026): las citas que irian a Carmen Valdez se graban
+// en Water Booking (Omar) y el aviso SMS le llega a Omar, no a ella.
+// Para quitarlo: borrar la linea de Carmen Valdez de esta lista.
+const DESVIOS_TEMPORALES: Record<string, string> = {
+"carmen valdez": "Water Booking",
+};
+if (manager) {
+const destinoDesvio = DESVIOS_TEMPORALES[normName(manager)];
+if (destinoDesvio) {
+const mgrDestino = (await getManagers()).find((m) => normName(m.name) === normName(destinoDesvio));
+manager = mgrDestino ? mgrDestino.name : destinoDesvio;
+}
+}
+
 if (!manager || !nombre) {
 return json(
 {
