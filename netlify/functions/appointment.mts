@@ -98,6 +98,10 @@ OH: "Carlos Buenaventura",
 WI: "Carlos Buenaventura",
 MI: "Carlos Buenaventura",
 },
+// Water Quality Assessment CB (calendario de Carlos Buenaventura): las citas de Carolina del Norte se graban en Water Booking (Omar) y el aviso le llega a Omar, no a Carlos
+"e80ixeStZjj5YxbTfo5E": {
+NC: "Water Booking",
+},
 // Water Quality Assessment RP
 "A5AyPCIXAZoOQsBnBj3K": {
 PA: "Carlos Rosario",
