@@ -349,6 +349,29 @@ fechaNueva: fechaCita,
 );
 // Igual que el alta, escribe SOLO la llave de este cliente.
 await saveClient(updated);
+// AVISO DE REPROGRAMACION (EN/ES): le avisa por SMS al cliente, al manager y a Omar
+// que la cita cambio de fecha/hora. Se manda DESPUES de guardar, en paralelo, y si
+// falla (sin telefono, GHL caido, etc.) NUNCA afecta el guardado ni la respuesta a GHL.
+// Si dos destinatarios comparten telefono (ej. el manager Water Booking es Omar), solo
+// se manda un SMS a ese numero.
+try {
+const managersRep = await getManagers();
+const mgrRep = managersRep.find((m: any) => m.name === updated.manager);
+const destinosRep: { tel: string; msg: string }[] = [];
+const vistosRep = new Set<string>();
+const agregarRep = (tel: any, msg: string) => {
+const d = String(tel || "").replace(/\D/g, "").slice(-10);
+if (d.length !== 10 || vistosRep.has(d)) return;
+vistosRep.add(d);
+destinosRep.push({ tel: String(tel), msg });
+};
+agregarRep(telefono, mensajeReprogramacionCliente(fechaCita));
+agregarRep(mgrRep && mgrRep.telefono, mensajeReprogramacionEquipo(updated, dupe.fechaCita));
+agregarRep(OMAR_TELEFONO_AVISOS, mensajeReprogramacionEquipo(updated, dupe.fechaCita));
+await Promise.all(destinosRep.map((d) => enviarAvisoAsignacion(d.tel, d.msg)));
+} catch (e: any) {
+console.warn("AVISO: no se pudo enviar el SMS de reprogramacion", e && e.message);
+}
 return json({ ok: true, created: false, updated: true, clientId: dupe.id });
 }
 return json({ ok: true, created: false, duplicate: true, clientId: dupe.id });
@@ -416,3 +439,29 @@ return json({ ok: true, created: true, duplicate: false, clientId: client.id });
 export const config: Config = {
 path: "/api/appointment",
 };
+
+
+// ---- Aviso de reprogramacion (EN/ES) ----
+const OMAR_TELEFONO_AVISOS = "+19197718397";
+
+function fechaBilingue(fecha: string): { en: string; es: string } {
+const m = String(fecha || "").match(/^(\w+),\s+(\w+)\s+(\d{1,2}),\s+(\d{4})\s+(\d{1,2}:\d{2}\s*[AP]M)$/i);
+const dias: Record<string, string> = { Monday: "lunes", Tuesday: "martes", Wednesday: "miércoles", Thursday: "jueves", Friday: "viernes", Saturday: "sábado", Sunday: "domingo" };
+const meses: Record<string, string> = { January: "enero", February: "febrero", March: "marzo", April: "abril", May: "mayo", June: "junio", July: "julio", August: "agosto", September: "septiembre", October: "octubre", November: "noviembre", December: "diciembre" };
+if (!m || !dias[m[1]] || !meses[m[2]]) return { en: String(fecha || ""), es: String(fecha || "") };
+return {
+en: m[1] + ", " + m[2] + " " + m[3] + ", " + m[4] + " at " + m[5],
+es: dias[m[1]] + " " + m[3] + " de " + meses[m[2]] + " de " + m[4] + " a las " + m[5],
+};
+}
+
+function mensajeReprogramacionCliente(fechaNueva: string): string {
+const f = fechaBilingue(fechaNueva);
+return "Se reprogramó su cita para el " + f.es + ".\nYour appointment has been rescheduled to " + f.en + ".";
+}
+
+function mensajeReprogramacionEquipo(cliente: any, fechaAnterior: string): string {
+const f = fechaBilingue(cliente.fechaCita);
+const quien = (cliente.nombre || "") + (cliente.telefono ? " (" + cliente.telefono + ")" : "");
+return "Se reprogramó la cita de " + quien + " para el " + f.es + ". (Antes: " + (fechaAnterior || "—") + ")\nThe appointment of " + quien + " has been rescheduled to " + f.en + ". (Previously: " + (fechaAnterior || "—") + ")";
+}
