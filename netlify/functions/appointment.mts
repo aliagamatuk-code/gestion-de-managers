@@ -462,6 +462,6 @@ return "Se reprogramó su cita para el " + f.es + ".\nYour appointment has been 
 
 function mensajeReprogramacionEquipo(cliente: any, fechaAnterior: string): string {
 const f = fechaBilingue(cliente.fechaCita);
-const quien = (cliente.nombre || "") + (cliente.telefono ? " (" + cliente.telefono + ")" : "");
+const quien = (cliente.nombre || "") + (cliente.telefono ? " " + cliente.telefono : "");
 return "Se reprogramó la cita de " + quien + " para el " + f.es + ". (Antes: " + (fechaAnterior || "—") + ")\nThe appointment of " + quien + " has been rescheduled to " + f.en + ". (Previously: " + (fechaAnterior || "—") + ")";
 }
