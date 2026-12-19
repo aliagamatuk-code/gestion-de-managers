@@ -1362,7 +1362,7 @@ async function intentarDerivar(c, sg, confirmarChoque, btn, closeParentModal){
   c.resultadoRegistradoEn = 0;
   c.choqueHorario = !!(res.data.client && res.data.client.choqueHorario);
   showBadge(true);
-  closeParentModal(); render();
+  closeParentModal(); render(); refrescarFichaAbierta();
 }
 
 function confirmLiberar(c){
@@ -1385,7 +1385,7 @@ function confirmLiberar(c){
     c.derivadoEn = 0;
     c.resultadoRegistradoEn = 0;
     showBadge(true);
-    close(); render();
+    close(); render(); refrescarFichaAbierta();
   };
 }
 
@@ -1836,6 +1836,23 @@ function openClientDetailModal(c){
   body.appendChild(renderClientCard(c));
   const close = showModal(body);
   closeBtn.onclick = close;
+  // Guardamos esta ficha abierta para poder redibujarla despues de
+  // Liberar / Derivar / Cambiar manager (si no, se quedaba mostrando el
+  // estado viejo: "Asignado a..." aunque ya estuviera liberada).
+  FICHA_ABIERTA = { c, body, close };
+}
+// Ficha de cliente abierta en ventana (si hay una). Se redibuja con los
+// datos nuevos cuando cambia la derivacion; si ya se cerro, no hace nada.
+let FICHA_ABIERTA = null;
+function refrescarFichaAbierta(){
+  try{
+    const f = FICHA_ABIERTA;
+    if(!f || !f.body || !f.body.isConnected) return;
+    const vieja = f.body.querySelector(".clientcard, .card");
+    const nueva = renderClientCard(f.c);
+    if(vieja && vieja.parentNode === f.body) f.body.replaceChild(nueva, vieja);
+    else { while(f.body.children.length > 1) f.body.removeChild(f.body.lastChild); f.body.appendChild(nueva); }
+  }catch(e){}
 }
 
 // Componente compartido: dibuja la franja de horario (3 dias visibles,
