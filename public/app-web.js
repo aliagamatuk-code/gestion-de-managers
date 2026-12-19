@@ -663,6 +663,54 @@ function render(){
   root.appendChild(app);
 }
 
+/* ===================== PIN DE ADMINISTRADOR ===================== */
+// Se guarda solo la "huella" (SHA-256) del PIN, no el PIN en claro.
+// Nota: protege la pantalla de entrada; no cambia el acceso a los datos.
+const ADMIN_PIN_HASH = "2c95e2f6e80eeefef3e8947d8e907de4e589f000069d642508138ab7fc21a5e0";
+async function hashPinAdmin(pin){
+  const buf = new TextEncoder().encode("q360-admin-pin:" + pin);
+  const dig = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function pedirPinAdmin(){
+  return new Promise(resolve => {
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99999;";
+    const box = document.createElement("div");
+    box.style.cssText = "background:#fff;color:#111;border-radius:12px;padding:22px;width:min(320px,90vw);text-align:center;font-family:inherit;";
+    box.innerHTML = '<h3 style="margin:0 0 6px">PIN de administrador</h3><p style="margin:0 0 12px;font-size:13px;opacity:.75">Escribe el PIN para entrar.</p>';
+    const inp = document.createElement("input");
+    inp.type = "password"; inp.inputMode = "numeric"; inp.autocomplete = "off"; inp.maxLength = 12;
+    inp.style.cssText = "width:100%;box-sizing:border-box;padding:10px;font-size:20px;text-align:center;letter-spacing:6px;border:1px solid #bbb;border-radius:8px;";
+    const msg = document.createElement("div");
+    msg.style.cssText = "min-height:18px;margin:8px 0;font-size:13px;color:#c0392b;";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;";
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancelar"; cancel.className = "toolbtn"; cancel.style.flex = "1";
+    const ok = document.createElement("button");
+    ok.textContent = "Entrar"; ok.className = "btnok"; ok.style.flex = "1";
+    row.appendChild(cancel); row.appendChild(ok);
+    box.appendChild(inp); box.appendChild(msg); box.appendChild(row);
+    ov.appendChild(box); document.body.appendChild(ov);
+    setTimeout(() => inp.focus(), 50);
+    let fallos = 0;
+    const cerrar = (v) => { ov.remove(); resolve(v); };
+    const probar = async () => {
+      if(!inp.value) return;
+      const h = await hashPinAdmin(inp.value.trim());
+      if(h === ADMIN_PIN_HASH){ cerrar(true); return; }
+      fallos++;
+      inp.value = "";
+      msg.textContent = fallos >= 5 ? "Demasiados intentos. Recarga la página." : "PIN incorrecto.";
+      if(fallos >= 5){ ok.disabled = true; inp.disabled = true; }
+    };
+    ok.onclick = probar;
+    cancel.onclick = () => cerrar(false);
+    inp.addEventListener("keydown", ev => { if(ev.key === "Enter") probar(); if(ev.key === "Escape") cerrar(false); });
+  });
+}
+
 /* ===================== LOCK SCREEN ===================== */
 // Ojo: aqui SOLO aparece la entrada del administrador. Los managers
 // ya no eligen su nombre de una lista (eso dejaba ver los nombres de
@@ -684,6 +732,11 @@ const adminBtn = document.createElement("button");
   adminBtn.className = "namebtn admin";
   adminBtn.textContent = "👑 Omar (Admin — ve todo)";
   adminBtn.onclick = async () => {
+    // PIN de administrador: solo se pide al entrar por primera vez desde
+    // un aparato nuevo. Los aparatos que ya estan configurados como admin
+    // (lock guardado) no pasan por aqui y siguen entrando igual que antes.
+    const okPin = await pedirPinAdmin();
+    if(!okPin) return;
     await saveLock({type:"admin"});
     CURRENT_USER = {type:"admin"};
     render();
