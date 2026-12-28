@@ -51,6 +51,34 @@ let subgestorListOpen = false;
 // Calendario General / Mi horario hasta que se busque otro.
 let highlightClientId = null;
 
+/* ===================== SESION DE ADMINISTRADOR ===================== */
+const SESION_KEY = "gestion-managers-sesion";
+function leerSesion(){ try{ return localStorage.getItem(SESION_KEY) || ""; }catch(e){ return ""; } }
+let sesionAdmin = leerSesion();
+let pidiendoClave = null; // una sola ventana aunque fallen varios pedidos a la vez
+
+// Igual que fetch, pero manda la sesion del administrador. Si vencio mientras se trabajaba,
+// pide la clave y repite el mismo pedido, para no perder lo que se estaba guardando.
+async function api(url, opciones = {}){
+  const pedir = () => fetch(url, { ...opciones, headers: { ...(opciones.headers || {}), ...(sesionAdmin ? { "x-admin-sesion": sesionAdmin } : {}) } });
+  const r = await pedir();
+  if(r.status !== 401 || !CURRENT_USER || CURRENT_USER.type !== "admin") return r;
+  const d = await r.clone().json().catch(() => null);
+  if(!d || d.error !== "admin_requerido") return r;
+  pidiendoClave = pidiendoClave || pedirAccesoAdmin("clave").finally(() => { pidiendoClave = null; });
+  return (await pidiendoClave) ? pedir() : r;
+}
+async function entrarConClave(clave){
+  try{
+    const r = await fetch("/api/entrar", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ clave }) });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) return d.message || "No se pudo entrar. Intenta de nuevo.";
+    sesionAdmin = d.sesion;
+    try{ localStorage.setItem(SESION_KEY, sesionAdmin); }catch(e){}
+    return "";
+  }catch(e){ return "Sin conexión. Revisa tu internet."; }
+}
+
 /* ===================== STORAGE HELPERS (real backend via /api) ===================== */
 async function loadShared(token){
   // Si la conexion falla o el servidor responde con error 5xx, se reintenta
@@ -62,7 +90,7 @@ async function loadShared(token){
     try{
       // cache:'no-store' obliga al navegador a pedir SIEMPRE los datos
       // reales al servidor, nunca una copia guardada en el celular/PC.
-      const r = await fetch(url, { cache: 'no-store' });
+      const r = await api(url, { cache: 'no-store' });
       const data = await r.json().catch(()=>null);
       if(r.ok) return data;
       ultimo = data || { error: "network" };
@@ -107,7 +135,7 @@ async function saveClientRemote(client, fields){
     const payload = (CURRENT_USER && (CURRENT_USER.type === "manager" || CURRENT_USER.type === "subgestor"))
       ? { ...base, token: CURRENT_USER.token }
       : base;
-    const r = await fetch('/api/client', {
+    const r = await api('/api/client', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify(payload)
@@ -118,14 +146,14 @@ async function saveClientRemote(client, fields){
 }
 async function deleteClientRemote(id){
   try{
-    const r = await fetch('/api/client?id='+encodeURIComponent(id), {method:'DELETE'});
+    const r = await api('/api/client?id='+encodeURIComponent(id), {method:'DELETE'});
     return r.ok;
   }catch(e){ return false; }
 }
 async function addManagerRemote(name, telefono){
   try{
     const body = telefono !== undefined ? {name, telefono} : {name};
-    const r = await fetch('/api/manager', {
+    const r = await api('/api/manager', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify(body)
@@ -137,7 +165,7 @@ async function addManagerRemote(name, telefono){
 // avisarle por SMS cuando se le reasigna un cliente).
 async function setManagerTelefonoRemote(name, telefono){
   try{
-    const r = await fetch('/api/manager', {
+    const r = await api('/api/manager', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify({name, telefono})
@@ -148,7 +176,7 @@ async function setManagerTelefonoRemote(name, telefono){
 }
 async function deleteManagerRemote(name){
   try{
-    const r = await fetch('/api/manager?name='+encodeURIComponent(name), {method:'DELETE'});
+    const r = await api('/api/manager?name='+encodeURIComponent(name), {method:'DELETE'});
     return r.ok;
   }catch(e){ return false; }
 }
@@ -166,7 +194,7 @@ function subgestorAuthPayload(managerName){
 async function addSubgestorRemote(managerName, nombre, telefono){
   try{
     const body = { ...subgestorAuthPayload(managerName), nombre, telefono };
-    const r = await fetch('/api/subgestor', {
+    const r = await api('/api/subgestor', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
@@ -176,7 +204,7 @@ async function addSubgestorRemote(managerName, nombre, telefono){
 async function updateSubgestorRemote(managerName, id, nombre, telefono){
   try{
     const body = { ...subgestorAuthPayload(managerName), id, nombre, telefono };
-    const r = await fetch('/api/subgestor', {
+    const r = await api('/api/subgestor', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
@@ -187,7 +215,7 @@ async function deleteSubgestorRemote(managerName, id){
   try{
     const auth = subgestorAuthPayload(managerName);
     const qs = new URLSearchParams({ ...auth, id }).toString();
-    const r = await fetch('/api/subgestor?'+qs, {method:'DELETE'});
+    const r = await api('/api/subgestor?'+qs, {method:'DELETE'});
     return r.ok;
   }catch(e){ return false; }
 }
@@ -195,7 +223,7 @@ async function derivarRemote(clientId, subgestorId, confirmarChoque){
   try{
     const body = { clientId, subgestorId, confirmarChoque: !!confirmarChoque };
     if(CURRENT_USER && CURRENT_USER.type === "manager") body.token = CURRENT_USER.token;
-    const r = await fetch('/api/derivar', {
+    const r = await api('/api/derivar', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
@@ -208,7 +236,7 @@ async function derivarRemote(clientId, subgestorId, confirmarChoque){
 async function cambiarManagerRemote(clientId, nuevoManager, creadoEn, confirmarChoque){
   try{
     const body = { id: clientId, manager: nuevoManager, creadoEn, confirmarChoque: !!confirmarChoque };
-    const r = await fetch('/api/client', {
+    const r = await api('/api/client', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
@@ -219,7 +247,7 @@ async function liberarRemote(clientId){
   try{
     const body = { clientId };
     if(CURRENT_USER && CURRENT_USER.type === "manager") body.token = CURRENT_USER.token;
-    const r = await fetch('/api/liberar', {
+    const r = await api('/api/liberar', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
@@ -256,7 +284,8 @@ function saveLock(val){
   try{ localStorage.setItem(LOCK_KEY, JSON.stringify(val)); }catch(e){}
 }
 function clearLock(){
-  try{ localStorage.removeItem(LOCK_KEY); }catch(e){}
+  try{ localStorage.removeItem(LOCK_KEY); localStorage.removeItem(SESION_KEY); }catch(e){}
+  sesionAdmin = "";
 }
 
 function todayStr(){
@@ -266,14 +295,14 @@ function todayStr(){
 
 async function getBackupIndex(){
   try{
-    const r = await fetch('/api/backups');
+    const r = await api('/api/backups');
     if(!r.ok) return [];
     return await r.json();
   }catch(e){ return []; }
 }
 async function makeBackup(manual){
   try{
-    const r = await fetch('/api/backups', {
+    const r = await api('/api/backups', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify({manual: !!manual})
@@ -288,7 +317,7 @@ async function maybeAutoBackup(){
 }
 async function restoreBackup(id){
   try{
-    const r = await fetch('/api/backups/restore', {
+    const r = await api('/api/backups/restore', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify({id})
@@ -432,6 +461,12 @@ async function init(){
 
   // ---- Entrada normal (sin link de manager): pantalla de Admin ----
   const shared = await loadShared();
+  if(shared && shared.error === "admin_requerido"){
+    const root = document.getElementById("root");
+    root.innerHTML = "";
+    root.appendChild(renderLock(true));
+    return;
+  }
   if(!shared || shared.error){
     document.getElementById("root").innerHTML =
       '<div class="lockwrap"><h1>No se pudo conectar</h1><p>No se pudo cargar el servidor de datos. Revisa tu conexión y recarga la página.</p></div>';
@@ -672,15 +707,18 @@ async function hashPinAdmin(pin){
   const dig = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
-function pedirPinAdmin(){
+// tipo "pin": como siempre. tipo "clave": la comprueba el servidor (cuando la proteccion esta activa).
+function pedirAccesoAdmin(tipo){
+  const conClave = tipo === "clave";
   return new Promise(resolve => {
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99999;";
     const box = document.createElement("div");
     box.style.cssText = "background:#fff;color:#111;border-radius:12px;padding:22px;width:min(320px,90vw);text-align:center;font-family:inherit;";
-    box.innerHTML = '<h3 style="margin:0 0 6px">PIN de administrador</h3><p style="margin:0 0 12px;font-size:13px;opacity:.75">Escribe el PIN para entrar.</p>';
+    box.innerHTML = `<h3 style="margin:0 0 6px">${conClave ? "Clave" : "PIN"} de administrador</h3><p style="margin:0 0 12px;font-size:13px;opacity:.75">Escribe ${conClave ? "la clave" : "el PIN"} para entrar.</p>`;
     const inp = document.createElement("input");
-    inp.type = "password"; inp.inputMode = "numeric"; inp.autocomplete = "off"; inp.maxLength = 12;
+    inp.type = "password"; inp.autocomplete = "off";
+    if(!conClave){ inp.inputMode = "numeric"; inp.maxLength = 12; }
     inp.style.cssText = "width:100%;box-sizing:border-box;padding:10px;font-size:20px;text-align:center;letter-spacing:6px;border:1px solid #bbb;border-radius:8px;";
     const msg = document.createElement("div");
     msg.style.cssText = "min-height:18px;margin:8px 0;font-size:13px;color:#c0392b;";
@@ -698,6 +736,16 @@ function pedirPinAdmin(){
     const cerrar = (v) => { ov.remove(); resolve(v); };
     const probar = async () => {
       if(!inp.value) return;
+      if(conClave){
+        ok.disabled = true;
+        msg.textContent = "Entrando…";
+        const error = await entrarConClave(inp.value);
+        ok.disabled = false;
+        if(!error){ cerrar(true); return; }
+        inp.value = "";
+        msg.textContent = error;
+        return;
+      }
       const h = await hashPinAdmin(inp.value.trim());
       if(h === ADMIN_PIN_HASH){ cerrar(true); return; }
       fallos++;
@@ -718,7 +766,7 @@ function pedirPinAdmin(){
 // entra unicamente con su propio link secreto (?m=codigo), que Omar
 // le manda por privado. Sin ese link, no hay forma de ver datos de
 // ningun manager desde esta pantalla.
-function renderLock(){
+function renderLock(conClave){
   const wrap = document.createElement("div");
   wrap.className = "lockwrap";
   wrap.innerHTML = `
@@ -735,9 +783,14 @@ const adminBtn = document.createElement("button");
     // PIN de administrador: solo se pide al entrar por primera vez desde
     // un aparato nuevo. Los aparatos que ya estan configurados como admin
     // (lock guardado) no pasan por aqui y siguen entrando igual que antes.
-    const okPin = await pedirPinAdmin();
+    const okPin = await pedirAccesoAdmin(conClave ? "clave" : "pin");
     if(!okPin) return;
     await saveLock({type:"admin"});
+    if(conClave){ // todavia no hay datos: se cargan ahora que ya hay sesion
+      document.getElementById("root").innerHTML = "";
+      init();
+      return;
+    }
     CURRENT_USER = {type:"admin"};
     render();
   };
@@ -2773,7 +2826,7 @@ function openAiPasteModal(managerName){
 }
 
 async function parseClientsWithAI(text){
-  const response = await fetch("/api/parse", {
+  const response = await api("/api/parse", {
     method: "POST",
     headers: {"content-type":"application/json"},
     body: JSON.stringify({text})
@@ -2945,7 +2998,7 @@ async function regenerateManagerLink(name){
   );
   if(!ok) return;
   try{
-    const r = await fetch('/api/manager', {
+    const r = await api('/api/manager', {
       method:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify({name, regenerateToken:true})
@@ -3038,7 +3091,7 @@ function openRenameManagerModal(oldName){
     const errBox = body.querySelector("#rnErr");
     errBox.innerHTML = "";
     try{
-      const r = await fetch('/api/manager', {
+      const r = await api('/api/manager', {
         method:'POST',
         headers:{'content-type':'application/json'},
         body: JSON.stringify({name: oldName, renameTo: newName})

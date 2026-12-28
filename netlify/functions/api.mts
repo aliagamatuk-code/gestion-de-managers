@@ -25,6 +25,7 @@ import {
 } from "./_store-helpers.mts";
 import { enviarRecuperacion, marcarEnviado } from "./_recuperacion.mts";
 import { mensajeAvisoAsignacion, enviarAvisoAsignacion } from "./_avisos.mts";
+import { entrar, revisarAcceso } from "./_acceso.mts";
 
 // Si un cliente ACABA de pasar a "No atendió" (antes tenia otro estado),
 // le manda el SMS de recuperacion de inmediato y deja el cliente listo
@@ -142,6 +143,15 @@ export default async (req: Request, context: Context) => {
   const method = req.method;
 
   try {
+    if (path === "/api/entrar") {
+      if (method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      const body = await req.json().catch(() => ({}));
+      const r = await entrar(req, (body.clave || "").toString());
+      return json(r.body, r.status);
+    }
+    const acceso = await revisarAcceso(req, path);
+    if (!acceso.permitido) return json({ error: "admin_requerido" }, 401);
+
     if (path === "/api/data") {
       if (method === "GET") {
         // Si viene un "token" en el link (ej. /?m=abc123), esta pidiendo
@@ -181,6 +191,14 @@ export default async (req: Request, context: Context) => {
         // copiarlo y enviarlo) y a todos los clientes.
         const managers = await getManagers();
         const clients = await getAllClients();
+        if (acceso.soloLectura) {
+          // Las automatizaciones no necesitan los codigos de los links.
+          const sinCodigos = managers.map(({ token: _t, ...m }: any) => ({
+            ...m,
+            subgestores: (m.subgestores || []).map(({ token: _s, ...sg }: any) => sg),
+          }));
+          return json({ role: "lectura", managers: sinCodigos, clients });
+        }
         return json({ role: "admin", managers, clients });
       }
       // Ya no se usa POST /api/data para guardar cambios sueltos (eso
@@ -949,6 +967,7 @@ export default async (req: Request, context: Context) => {
 
 export const config: Config = {
   path: [
+    "/api/entrar",
     "/api/data",
     "/api/client",
     "/api/manager",

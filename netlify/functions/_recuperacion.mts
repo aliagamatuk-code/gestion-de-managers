@@ -6,7 +6,9 @@
 // contacto por telefono y le manda el texto que le pasamos aqui) — el
 // mismo patron que ya usa el workflow de recordatorios diarios a los
 // managers.
+// Vive en Netlify (GHL_WEBHOOK_RECUPERACION). La de respaldo se quita al cambiarla en GHL.
 const GHL_WEBHOOK_URL =
+  Netlify.env.get("GHL_WEBHOOK_RECUPERACION") ||
   "https://services.leadconnectorhq.com/hooks/FKaqd7bO77dlglaZ0xEk/webhook-trigger/3KGD1VqdS1zKwb0Ol1PZ";
 
 // Link de reagendamiento que se agrega al final del mensaje.

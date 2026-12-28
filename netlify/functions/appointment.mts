@@ -155,7 +155,9 @@ return json({ error: "method_not_allowed" }, 405);
 }
 
 const url = new URL(req.url);
-const expected = "Q360-Citas-8f2k91";
+// El codigo del webhook vive en Netlify (APPOINTMENT_TOKEN). El de respaldo se quita cuando
+// GoHighLevel ya use el nuevo.
+const expected = Netlify.env.get("APPOINTMENT_TOKEN") || "Q360-Citas-8f2k91";
 const providedQuery = url.searchParams.get("token") || "";
 const providedHeader = req.headers.get("x-webhook-token") || "";
 const provided = providedQuery || providedHeader;
