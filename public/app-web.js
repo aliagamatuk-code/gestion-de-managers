@@ -1380,7 +1380,7 @@ async function atendidoRemote(clientId, que){
     const body = { clientId };
     if(que) body.que = que;
     if(CURRENT_USER && CURRENT_USER.token) body.token = CURRENT_USER.token;
-    const r = await fetch('/api/atendido', {
+    const r = await api('/api/atendido', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
     });
     const data = await r.json().catch(()=>({}));
