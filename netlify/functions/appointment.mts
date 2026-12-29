@@ -335,6 +335,12 @@ const updated = {
 ...dupe,
 fechaCita,
 estado: "Reprogramado",
+// Marca para el circulo de "el cliente reprogramo" en el calendario de la app
+// (se quita con el boton "Ya lo vi"). Guarda la fecha vieja y la nueva.
+reprogramoPendiente: true,
+reprogramoEn: Date.now(),
+reprogramoDe: dupe.fechaCita || "",
+reprogramoA: fechaCita,
 ...(direccion ? { direccion } : {}),
 ...(idioma ? { idioma } : {}),
 ...(calendarId ? { calendarId } : {}),

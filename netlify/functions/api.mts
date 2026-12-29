@@ -436,6 +436,11 @@ export default async (req: Request, context: Context) => {
           delete body.llamoTipo;
           delete body.llamoVeces;
           delete body.llamoMensaje;
+          delete body.reprogramoPendiente;
+          delete body.reprogramoEn;
+          delete body.reprogramoDe;
+          delete body.reprogramoA;
+          delete body.reprogramoVistoEn;
           delete body.llamoAtendidoEn;
 
           client = { ...existing, ...body };
@@ -806,9 +811,19 @@ export default async (req: Request, context: Context) => {
         }
       }
 
+      const que = (body.que || "").toString();
       const client = { ...existing };
-      client.llamoPendiente = false;
-      client.llamoAtendidoEn = Date.now();
+      // que = "reprogramo" -> solo quita el aviso de reprogramacion;
+      // que = "llamada"    -> solo quita el aviso de llamada/SMS;
+      // sin "que"          -> quita los dos.
+      if (que !== "reprogramo") {
+        client.llamoPendiente = false;
+        client.llamoAtendidoEn = Date.now();
+      }
+      if (que !== "llamada") {
+        client.reprogramoPendiente = false;
+        client.reprogramoVistoEn = Date.now();
+      }
       await saveClient(client);
       return json({ ok: true, client });
     }

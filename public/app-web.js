@@ -1362,14 +1362,23 @@ function showChoqueConfirmModal(message, onConfirm, onCancel){
 // Circulo rojo con un telefonito blanco. Aparece junto al nombre del cliente cuando GHL
 // avisa que ese cliente llamo o escribio (c.llamoPendiente). Se quita con "Ya lo atendi".
 function iconoLlamada(c){
-  if(!c || !c.llamoPendiente) return "";
-  const que = c.llamoTipo === "sms" ? "escribió" : "llamó";
-  return '<span class="llamoflag" title="El cliente ' + que + ': devuélvele la llamada o revisa sus mensajes">' +
-    '<svg viewBox="0 0 24 24" width="12" height="12" fill="#fff" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></span>';
+  if(!c) return "";
+  let out = "";
+  if(c.llamoPendiente){
+    const que = c.llamoTipo === "sms" ? "escribió" : "llamó";
+    out += '<span class="llamoflag" title="El cliente ' + que + ': devuélvele la llamada o revisa sus mensajes">' +
+      '<svg viewBox="0 0 24 24" width="12" height="12" fill="#fff" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></span>';
+  }
+  if(c.reprogramoPendiente){
+    out += '<span class="reproflag" title="El cliente reprogramó su cita">' +
+      '<svg viewBox="0 0 24 24" width="12" height="12" fill="#fff" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7c3.3 0 6 2.7 6 6 0 1-.3 2-.7 2.8l1.5 1.5C20.3 16 21 14.600 21 13c0-5-4-9-9-9zm-6.300 1.200C3.700 8 3 9.400 3 11c0 5 4 9 9 9v3l5-4-5-4v3c-3.300 0-6-2.700-6-6 0-1 .3-2 .7-2.800L5.700 6.200z"/></svg></span>';
+  }
+  return out;
 }
-async function atendidoRemote(clientId){
+async function atendidoRemote(clientId, que){
   try{
     const body = { clientId };
+    if(que) body.que = que;
     if(CURRENT_USER && CURRENT_USER.token) body.token = CURRENT_USER.token;
     const r = await fetch('/api/atendido', {
       method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
@@ -2223,7 +2232,7 @@ if(c.llamoPendiente){
   okBtn.textContent = "✅ Ya lo atendí";
   okBtn.onclick = async () => {
     okBtn.disabled = true; okBtn.textContent = "Guardando…";
-    const res = await atendidoRemote(c.id);
+    const res = await atendidoRemote(c.id, "llamada");
     if(!res.ok){ showToast("No se pudo marcar como atendido", true); okBtn.disabled = false; okBtn.textContent = "✅ Ya lo atendí"; return; }
     c.llamoPendiente = false;
     c.llamoAtendidoEn = Date.now();
@@ -2232,6 +2241,30 @@ if(c.llamoPendiente){
   };
   al.appendChild(okBtn);
   el.insertBefore(al, el.firstChild);
+}
+
+// Alerta de "el cliente reprogramo su cita": muestra de que fecha a que fecha y el boton "Ya lo vi".
+if(c.reprogramoPendiente){
+  const ar = document.createElement("div");
+  ar.className = "llamoalert reproalert";
+  const t2 = document.createElement("span");
+  t2.innerHTML = iconoLlamada({reprogramoPendiente:true}) + "El cliente reprogramó su cita" +
+    (c.reprogramoDe || c.reprogramoA ? '<div class="llamomsg">Antes: ' + esc(c.reprogramoDe || "—") + '<br>Ahora: ' + esc(c.reprogramoA || c.fechaCita || "—") + '</div>' : '');
+  ar.appendChild(t2);
+  const ok2 = document.createElement("button");
+  ok2.className = "miniBtn";
+  ok2.textContent = "✅ Ya lo vi";
+  ok2.onclick = async () => {
+    ok2.disabled = true; ok2.textContent = "Guardando…";
+    const res = await atendidoRemote(c.id, "reprogramo");
+    if(!res.ok){ showToast("No se pudo marcar como visto", true); ok2.disabled = false; ok2.textContent = "✅ Ya lo vi"; return; }
+    c.reprogramoPendiente = false;
+    c.reprogramoVistoEn = Date.now();
+    showBadge(true);
+    render(); refrescarFichaAbierta();
+  };
+  ar.appendChild(ok2);
+  el.insertBefore(ar, el.firstChild);
 }
 
 // Quién tiene esta cita: solo lo ve/edita el admin o el manager (el
