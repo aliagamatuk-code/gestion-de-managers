@@ -435,6 +435,7 @@ export default async (req: Request, context: Context) => {
           delete body.llamoEn;
           delete body.llamoTipo;
           delete body.llamoVeces;
+          delete body.llamoMensaje;
           delete body.llamoAtendidoEn;
 
           client = { ...existing, ...body };

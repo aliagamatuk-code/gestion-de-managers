@@ -2215,6 +2215,7 @@ if(c.llamoPendiente){
   const veces = Number(c.llamoVeces) > 1 ? " (" + c.llamoVeces + " veces)" : "";
   const txt = document.createElement("span");
   txt.innerHTML = iconoLlamada(c) + (c.llamoTipo === "sms" ? "El cliente escribió" : "El cliente llamó") + veces + (cuando ? " — " + esc(cuando) : "") +
+    (c.llamoMensaje ? '<div class="llamomsg">“' + esc(c.llamoMensaje) + '”</div>' : '') +
     '<br><small>Devuélvele la llamada o revisa sus mensajes en el CRM.</small>';
   al.appendChild(txt);
   const okBtn = document.createElement("button");

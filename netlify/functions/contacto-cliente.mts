@@ -57,6 +57,9 @@ export default async (req: Request, context: Context) => {
   const tipoRaw = (limpiar(custom.tipo) || limpiar(body.tipo)).toLowerCase();
   const tipo = tipoRaw.includes("sms") || tipoRaw.includes("mensaje") || tipoRaw.includes("texto") ? "sms" : "llamada";
 
+  // Texto del SMS (si el cliente escribio). Se corta a 500 letras para no guardar de mas.
+  const mensaje = tipo === "sms" ? (limpiar(custom.mensaje) || limpiar(body.message?.body) || limpiar(body.mensaje)).slice(0, 500) : "";
+
   const todos = await getAllClients();
   const coincidencias = todos.filter((c: any) => normPhone(c.telefono) === tel);
   const ahora = Date.now();
@@ -67,6 +70,8 @@ export default async (req: Request, context: Context) => {
       llamoPendiente: true,
       llamoEn: ahora,
       llamoTipo: tipo,
+      // Si ahora llamo (sin texto), se conserva el ultimo mensaje pendiente; si escribio, se reemplaza.
+      llamoMensaje: tipo === "sms" ? mensaje : (c.llamoPendiente ? c.llamoMensaje || "" : ""),
       llamoVeces: c.llamoPendiente ? (Number(c.llamoVeces) || 1) + 1 : 1,
     };
     await saveClient(actualizado);
