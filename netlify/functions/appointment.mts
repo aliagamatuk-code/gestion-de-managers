@@ -142,8 +142,22 @@ try {
 const r = await fetch(LAUNCHER_API);
 if (!r.ok) return "";
 const list = (await r.json()) as { name: string; url: string }[];
-const match = list.find((m) => calendarIdFromUrl(m.url) === calendarId);
-return match ? match.name : "";
+// 1) Primero la coincidencia exacta (como siempre).
+const exacto = list.find((m) => calendarIdFromUrl(m.url) === calendarId);
+if (exacto) return exacto.name;
+// 2) RED DE SEGURIDAD: si el codigo guardado en la lista tiene un error
+// de tipeo en caracteres parecidos (0/O, 1/l/I, 8/B), lo reconocemos igual.
+// Solo se usa si hay UN SOLO manager que coincide; si hay duda, no se adivina.
+const parecido = (s: string) =>
+s.toLowerCase().replace(/[0]/g, "o").replace(/[1i]/g, "l").replace(/8/g, "b");
+const objetivo = parecido(calendarId);
+const candidatos = list.filter((m) => parecido(calendarIdFromUrl(m.url)) === objetivo);
+const nombres = Array.from(new Set(candidatos.map((m) => m.name)));
+if (nombres.length === 1) {
+console.warn("AVISO: calendarId reconocido por parecido (revisar el link en el launcher).", JSON.stringify({ calendarId, manager: nombres[0] }));
+return nombres[0];
+}
+return "";
 } catch {
 return "";
 }
