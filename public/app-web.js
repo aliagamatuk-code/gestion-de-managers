@@ -1358,6 +1358,33 @@ function showChoqueConfirmModal(message, onConfirm, onCancel){
   };
 }
 
+/* ===================== ALERTA: EL CLIENTE LLAMO / ESCRIBIO ===================== */
+// Circulo rojo con un telefonito blanco. Aparece junto al nombre del cliente cuando GHL
+// avisa que ese cliente llamo o escribio (c.llamoPendiente). Se quita con "Ya lo atendi".
+function iconoLlamada(c){
+  if(!c || !c.llamoPendiente) return "";
+  const que = c.llamoTipo === "sms" ? "escribió" : "llamó";
+  return '<span class="llamoflag" title="El cliente ' + que + ': devuélvele la llamada o revisa sus mensajes">' +
+    '<svg viewBox="0 0 24 24" width="12" height="12" fill="#fff" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></span>';
+}
+async function atendidoRemote(clientId){
+  try{
+    const body = { clientId };
+    if(CURRENT_USER && CURRENT_USER.token) body.token = CURRENT_USER.token;
+    const r = await fetch('/api/atendido', {
+      method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
+    });
+    const data = await r.json().catch(()=>({}));
+    return {ok:r.ok, data};
+  }catch(e){ return {ok:false, data:{}}; }
+}
+function textoCuandoLlamo(c){
+  if(!c.llamoEn) return "";
+  try{
+    return new Date(c.llamoEn).toLocaleString("es", {weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
+  }catch(e){ return ""; }
+}
+
 /* ===================== DERIVAR / LIBERAR ===================== */
 function openDerivarModal(c){
   const mgrRecord = STATE.managers.find(m => m.name === c.manager);
@@ -1472,7 +1499,7 @@ function renderCitasHoy(clients){
     const asignado = c.subgestorId ? `Sub-gestor: ${esc(c.subgestorNombre||"")}` : "Sin asignar";
     const alerta = isDerivacionVencida(c) ? ' <span class="derivflag">🟠 +24h sin resultado</span>' : "";
     const choqueAlerta = c.choqueHorario ? ' <span class="choqueflag">⚠️ Cruce de horario</span>' : "";
-    rows += `<div class="citahoyrow${c.subgestorId?"":" sinasignar"}"><b>${esc(hora)}</b> — ${esc(c.nombre)} <span class="cmeta">(${asignado})</span>${alerta}${choqueAlerta}</div>`;
+    rows += `<div class="citahoyrow${c.subgestorId?"":" sinasignar"}"><b>${esc(hora)}</b> — ${iconoLlamada(c)}${esc(c.nombre)} <span class="cmeta">(${asignado})</span>${alerta}${choqueAlerta}</div>`;
   });
   box.innerHTML = `<h3>📅 Citas de hoy (${citas.length})</h3>${rows}`;
   return box;
@@ -1645,7 +1672,7 @@ function renderCitasMananaPorCiudad(){
     const ciudadLinea = x.ciudadTxt ? `📍 ${esc(x.ciudadTxt)}` : "📍 Ciudad no detectada";
     const left = document.createElement("div");
     left.innerHTML =
-      `<div style="font-size:13.5px;"><b>${esc(hora)}</b> — ${esc(c.nombre)}</div>` +
+      `<div style="font-size:13.5px;"><b>${esc(hora)}</b> — ${iconoLlamada(c)}${esc(c.nombre)}</div>` +
       `<div class="cmeta" style="color:${x.color};font-weight:600;">${ciudadLinea}${quien}</div>` +
       `<div class="cmeta">${esc(c.direccion || "")}</div>` +
       (c.idioma ? `<div class="cmeta">🗣️ Idioma: ${esc(c.idioma)}</div>` : "") +
@@ -1736,7 +1763,7 @@ function renderCitasMananaPorCiudad(){
         const dt = parseFechaCita(c.fechaCita);
         const hora = dt ? dt.toLocaleTimeString("es", {hour:"2-digit", minute:"2-digit"}) : "";
         entry.innerHTML =
-          `${c.choqueHorario ? "⚠️ " : ""}<b>${esc(hora)}</b> ${esc(c.nombre)}` +
+          `${c.choqueHorario ? "⚠️ " : ""}<b>${esc(hora)}</b> ${iconoLlamada(c)}${esc(c.nombre)}` +
           `<span class="miHorarioCity">📍 ${esc(x.ciudadTxt || "Ciudad no detectada")}${esAdmin ? " · " + esc(c.manager) : ""}</span>` +
           (c.idioma ? `<span class="miHorarioCity">🗣️ ${esc(c.idioma)}</span>` : "") +
           (derivada ? `<span class="miHorarioCity">✅ Derivada a ${esc(c.subgestorNombre || "")}</span>` : "");
@@ -1981,7 +2008,7 @@ function renderCalendarStrip(title, managerNames){
         block.style.width = (100 / colCount) + "%";
         block.style.background = managerColor(name);
         block.style.borderLeft = "5px solid " + colorDeCliente(it.c);
-        block.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${esc(it.c.nombre)}<span class="calCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
+        block.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${iconoLlamada(it.c)}${esc(it.c.nombre)}<span class="calCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
         block.onclick = () => openClientDetailModal(it.c);
         cell.appendChild(block);
       });
@@ -2138,7 +2165,7 @@ function renderHorarioLista(managerName, title, onBack, extraButtons){
         const entry = document.createElement("div");
         entry.className = "miHorarioEntry" + (it.c.choqueHorario ? " choque" : "") + (it.c.id === highlightClientId ? " resaltado" : "");
         { const _col = colorDeCliente(it.c); entry.style.borderLeft = "6px solid " + _col; entry.style.background = _col + "22"; }
-        entry.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${esc(it.c.nombre)}<span class="miHorarioCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
+        entry.innerHTML = `${it.c.choqueHorario ? "⚠️ " : ""}${iconoLlamada(it.c)}${esc(it.c.nombre)}<span class="miHorarioCity">${esc(cityFromDireccion(it.c.direccion))}</span>`;
         entry.onclick = () => openClientDetailModal(it.c);
         entryWrap.appendChild(entry);
       });
@@ -2164,7 +2191,7 @@ function renderClientCard(c){
   el.className = "clientcard" + (vencido ? " vencido" : "") + (derivVencida ? " alertaderiv" : "") + (c.choqueHorario ? " choque" : "");
   const telHref = c.telefono ? `tel:${c.telefono.replace(/[^0-9+]/g,"")}` : "#";
   el.innerHTML = `
-  <div class="cname">${esc(c.nombre)}</div>
+  <div class="cname">${iconoLlamada(c)}${esc(c.nombre)}</div>
   <div class="cmeta">
   ${c.telefono ? `📞 <a href="${telHref}">${esc(c.telefono)}</a><br>` : ""}
   ${c.direccion ? `📍 ${esc(c.direccion)}<br>` : ""}
@@ -2178,6 +2205,33 @@ function renderClientCard(c){
   ${c.choqueHorario ? '<div class="choqueflag">⚠️ Cruce de horario con otra cita del mismo receptor</div>' : ""}
   ${c.revisar ? '<div class="revisarflag">⚠️ Revisar: estado heredado del sistema anterior</div>' : ""}
   `;
+
+// Alerta de "el cliente llamo / escribio": franja roja arriba de la ficha, con el boton
+// "Ya lo atendi" para apagarla cuando ya se le devolvio la llamada o se revisaron sus mensajes.
+if(c.llamoPendiente){
+  const al = document.createElement("div");
+  al.className = "llamoalert";
+  const cuando = textoCuandoLlamo(c);
+  const veces = Number(c.llamoVeces) > 1 ? " (" + c.llamoVeces + " veces)" : "";
+  const txt = document.createElement("span");
+  txt.innerHTML = iconoLlamada(c) + (c.llamoTipo === "sms" ? "El cliente escribió" : "El cliente llamó") + veces + (cuando ? " — " + esc(cuando) : "") +
+    '<br><small>Devuélvele la llamada o revisa sus mensajes en el CRM.</small>';
+  al.appendChild(txt);
+  const okBtn = document.createElement("button");
+  okBtn.className = "miniBtn";
+  okBtn.textContent = "✅ Ya lo atendí";
+  okBtn.onclick = async () => {
+    okBtn.disabled = true; okBtn.textContent = "Guardando…";
+    const res = await atendidoRemote(c.id);
+    if(!res.ok){ showToast("No se pudo marcar como atendido", true); okBtn.disabled = false; okBtn.textContent = "✅ Ya lo atendí"; return; }
+    c.llamoPendiente = false;
+    c.llamoAtendidoEn = Date.now();
+    showBadge(true);
+    render(); refrescarFichaAbierta();
+  };
+  al.appendChild(okBtn);
+  el.insertBefore(al, el.firstChild);
+}
 
 // Quién tiene esta cita: solo lo ve/edita el admin o el manager (el
 // sub-gestor ya sabe que la tiene, no necesita verlo en su propia

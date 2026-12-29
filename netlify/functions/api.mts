@@ -429,6 +429,13 @@ export default async (req: Request, context: Context) => {
           delete body.fuenteTipo;
           delete body.cargadoPor;
           delete body.calendarName;
+          // La marca de "el cliente llamo" la pone solo el aviso de GHL y la quita solo
+          // "Ya lo atendi": una ficha vieja guardada desde la pantalla no puede pisarla.
+          delete body.llamoPendiente;
+          delete body.llamoEn;
+          delete body.llamoTipo;
+          delete body.llamoVeces;
+          delete body.llamoAtendidoEn;
 
           client = { ...existing, ...body };
           if ("estado" in body) client.resultadoRegistradoEn = Date.now();
@@ -775,6 +782,36 @@ export default async (req: Request, context: Context) => {
       return json({ ok: true, client });
     }
 
+    if (path === "/api/atendido" && method === "POST") {
+      // Quita la alerta del telefonito rojo ("el cliente llamo / escribio") de un
+      // cliente. Lo puede hacer el administrador, el manager dueño del cliente o el
+      // sub-gestor que lo tiene asignado. Solo toca los campos llamo*.
+      const body = await req.json();
+      const token = (body.token || "").toString().trim();
+      const clientId = (body.clientId || "").toString().trim();
+      if (!clientId) return json({ error: "missing_fields" }, 400);
+
+      const existing = await getClient(clientId);
+      if (!existing) return json({ error: "not_found" }, 404);
+
+      if (token) {
+        const mgr = await findManagerByToken(token);
+        if (mgr) {
+          if (existing.manager !== mgr.name) return json({ error: "not_found" }, 404);
+        } else {
+          const found = await findManagerAndSubgestorByToken(token);
+          if (!found) return json({ error: "invalid_token" }, 401);
+          if (existing.subgestorId !== found.subgestor.id) return json({ error: "not_found" }, 404);
+        }
+      }
+
+      const client = { ...existing };
+      client.llamoPendiente = false;
+      client.llamoAtendidoEn = Date.now();
+      await saveClient(client);
+      return json({ ok: true, client });
+    }
+
     if (path === "/api/liberar" && method === "POST") {
       // Libera un cliente derivado (le quita la asignacion de sub-gestor).
       // Lo puede hacer el administrador o el manager dueño de ese cliente.
@@ -974,6 +1011,7 @@ export const config: Config = {
     "/api/subgestor",
     "/api/derivar",
     "/api/liberar",
+    "/api/atendido",
     "/api/backups",
     "/api/backups/restore",
     "/api/parse",
